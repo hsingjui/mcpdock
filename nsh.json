@@ -1,0 +1,11 @@
+{
+  "name": "MCPDock",
+  "id": "com.hsingjui.mcpdock.nsh",
+  "version": "0.1.6",
+  "singleInstance": true,
+  "dependencies": {
+    "core": {
+      "path": "ext/core"
+    }
+  }
+}

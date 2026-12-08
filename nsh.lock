@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "core",
+      "version": "0.1.6",
+      "path": "ext/core",
+      "module": "core"
+    }
+  ]
+}
