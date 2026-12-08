@@ -27,6 +27,5 @@ dist-ssr
 .trellis
 .ace-tool/
 target/
-src-tauri/icons/android/
-src-tauri/icons/ios/
-icon.png
+.nsh/
+/icon.png
