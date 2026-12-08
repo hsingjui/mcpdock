@@ -82,7 +82,8 @@
 - **可选 Bearer Token 认证** — 通过可配置的认证令牌保护所有网关端点。
 - **工具名前缀** — 分组内不同服务器的工具名会自动加上服务器名前缀和可配置的分隔符，避免命名冲突（例如 `server__tool_name`）。
 - **可配置端口** — 支持选择任意可用端口，设置修改或分组变更时实时重载。
-- **CORS 支持** — 内置跨域响应头，方便浏览器端客户端调用。
+- **协议兼容** — 支持 MCP `2026-07-28`，并保留旧版会话支持。连接 STDIO 或 Streamable HTTP 上游服务时，优先使用新版发现流程，遇到旧服务器则回退到 `initialize`。
+- **浏览器访问** — 网关只接受来自本机回环地址的 `Origin` 请求头。不发送 `Origin` 的原生客户端不受此限制。
 
 ### 分组管理
 
@@ -128,51 +129,14 @@
 
 ---
 
-## 技术栈
+## 开发状态
 
-| 层级              | 技术                       |
-| ----------------- | -------------------------- |
-| 桌面框架          | Tauri 2                    |
-| 后端              | Rust、axum、tokio、rmcp    |
-| 数据库            | SQLite（rusqlite，嵌入式） |
-| 前端              | Vue 3、TypeScript          |
-| UI 组件           | naive-ui                   |
-| 样式              | Tailwind CSS 4             |
-| 状态管理          | Pinia                      |
-| 代码检查 / 格式化 | Biome                      |
-| 包管理器          | pnpm                       |
-
----
-
-## 环境要求
-
-- [Rust](https://www.rust-lang.org/tools/install)（最新稳定版）
-- [Node.js](https://nodejs.org/) ≥ 18
-- [pnpm](https://pnpm.io/installation) ≥ 8
-- 平台相关的 [Tauri 前置条件](https://v2.tauri.app/start/prerequisites/)：
-  - **macOS** — Xcode Command Line Tools
-  - **Windows** — Visual Studio Build Tools 或 C++ Build Tools
-
----
-
-## 快速开始
+当前源码使用 nsh 0.8.1、TSX 界面和 Rust 原生模块。本文的安装方式和截图对应已发布的 Tauri 旧版。开发需要 [nsh 0.8.1](https://github.com/longbridge/nsh/releases/tag/v0.8.1) 和 Rust 1.97 或更高版本。
 
 ```bash
-# 克隆并进入项目目录
-git clone <repo-url> && cd mcpdock
-
-# 安装依赖
-pnpm install
-
-# 开发模式运行（支持热重载）
-pnpm tauri dev
-
-# 构建生产版本
-pnpm tauri build
-
-# 格式化 / 代码检查
-pnpm format
-pnpm lint
+nsh run
+nsh check
+cargo check --locked --manifest-path ext/core/Cargo.toml
 ```
 
 ## 安装说明
@@ -193,77 +157,9 @@ brew install --cask hsingjui/tap/mcpdock
 
 ## 项目架构
 
-```
-mcpdock
-├── src/                        # Vue 3 前端
-│   ├── components/             # 页面与布局组件
-│   │   ├── AppSidebar.vue      # 导航侧边栏
-│   │   ├── PageHeader.vue      # 页面标题与描述
-│   │   ├── GatewayStatus.vue   # 网关状态指示器
-│   │   ├── McpManagement.vue   # MCP 服务器列表与管理主页面
-│   │   ├── GroupManagement.vue # MCP 分组管理
-│   │   ├── SettingsPage.vue    # 应用设置
-│   │   ├── mcp/                # MCP 相关子组件
-│   │   │   ├── McpServerList.vue    # 带状态标识的服务器列表
-│   │   │   ├── McpServerForm.vue    # 添加/编辑服务器表单
-│   │   │   ├── McpImportView.vue    # JSON 导入/导出
-│   │   │   └── McpToolRunner.vue    # 直接调用工具界面
-│   │   └── group/              # 分组相关子组件
-│   ├── stores/                 # Pinia 状态仓库
-│   │   ├── mcp.ts              # MCP 服务器状态与 IPC 调用
-│   │   ├── group.ts            # 分组状态与 IPC 调用
-│   │   └── settings.ts         # 设置状态与 IPC 调用
-│   ├── types/                  # TypeScript 类型定义
-│   ├── i18n/                   # i18n 配置
-│   └── locales/                # 语言包（zh-CN、en）
-├── src-tauri/                  # Rust 后端
-│   ├── src/
-│   │   ├── main.rs             # 入口文件
-│   │   ├── lib.rs              # Tauri 构建器：初始化、托盘、单实例、网关与 MCP
-│   │   ├── state.rs            # 全局应用状态（数据库、运行时、客户端、设置、网关）
-│   │   ├── commands/           # Tauri IPC 命令处理器
-│   │   │   ├── mcp.rs          # 服务器增删改查、连接/断开、工具调用
-│   │   │   ├── group.rs        # 分组增删改查 + 网关重启
-│   │   │   ├── settings.rs     # 设置读写 + 网关重启
-│   │   │   ├── gateway.rs      # 网关状态查询与重启
-│   │   │   └── capability.rs   # 能力列表查询
-│   │   ├── mcp/                # MCP 客户端管理
-│   │   │   ├── runtime.rs      # 运行时状态与客户端持有类型
-│   │   │   └── manager/        # 连接生命周期、发现、传输
-│   │   │       ├── mod.rs      # 连接、断开、刷新、调用工具
-│   │   │       ├── transport.rs # STDIO 与 Streamable HTTP 客户端创建
-│   │   │       ├── discovery.rs # 工具/提示词/资源发现
-│   │   │       └── runtime_state.rs # 运行时状态辅助与事件发送
-│   │   ├── gateway/            # Streamable HTTP 网关
-│   │   │   ├── server.rs       # Axum 服务器：按分组路由、认证中间件、CORS
-│   │   │   └── handler/        # GroupHandler：工具、提示词、资源分发
-│   │   └── db/                 # SQLite 数据库层
-│   │       ├── mod.rs          # 表结构初始化
-│   │       ├── mcp_server.rs   # MCP 服务器增删改查
-│   │       ├── mcp_group.rs    # MCP 分组增删改查
-│   │       ├── mcp_capability.rs # 已发现能力存储
-│   │       └── app_settings.rs # 设置键值存储
-│   ├── icons/                  # 应用图标（macOS、Windows、托盘）
-│   └── tauri.conf.json         # Tauri 配置
-├── biome.json                  # Biome 检查与格式化配置
-└── package.json                # Node.js 项目清单
-```
-
-## 数据流
-
-```
-┌──────────────────────────────────────────────────────────┐
-│                    前端 (Vue 3)                          │
-│  McpManagement ──→ Pinia stores ──→ Tauri IPC invoke()   │
-└──────────────────────────┬───────────────────────────────┘
-                           │ ipc
-┌──────────────────────────▼───────────────────────────────┐
-│                后端 (Rust / Tauri)                       │
-│  commands/*.rs ──→ mcp/manager ──→ rmcp client          │
-│                 ──→ gateway/server (axum)                 │
-│                 ──→ db/* (rusqlite)                       │
-└──────────────────────────────────────────────────────────┘
-```
+- `App.tsx` 是 nsh 入口；`src/` 存放 TSX 界面和状态。
+- `nsh.json` 通过本地依赖加载 `ext/core`。模块 `core` 暴露 `McpDock`，负责服务器和分组管理、设置、备份及运行状态快照。
+- Rust 后端管理 SQLite、上游 MCP 连接及本地 Axum 网关。新后端使用独立的数据目录，不读取或迁移旧应用的数据库。
 
 ### 网关请求流程
 

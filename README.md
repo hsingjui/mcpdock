@@ -82,7 +82,8 @@ Configure the gateway port, language, tool-name separator, auth token, proxy, ti
 - **Optional Bearer Token authentication** — Protect all gateway endpoints with a configurable auth token.
 - **Tool name prefixing** — Tools from different servers within a group are prefixed with the server name + configurable separator to avoid naming collisions (e.g., `server__tool_name`).
 - **Configurable port** — Choose any available port. Live reloads when settings change or groups are modified.
-- **CORS support** — Built-in cross-origin headers for browser-based clients.
+- **Protocol compatibility** — Supports MCP `2026-07-28` while retaining legacy session support. Upstream STDIO and Streamable HTTP connections try the new discovery flow first and fall back to `initialize` for legacy servers.
+- **Browser access** — The gateway accepts `Origin` headers from loopback addresses only. Native clients that omit `Origin` are unaffected.
 
 ### Group Management
 
@@ -128,51 +129,14 @@ Configure the gateway port, language, tool-name separator, auth token, proxy, ti
 
 ---
 
-## Tech Stack
+## Development
 
-| Layer                | Technology                 |
-| -------------------- | -------------------------- |
-| Desktop Framework    | Tauri 2                    |
-| Backend              | Rust, axum, tokio, rmcp    |
-| Database             | SQLite (rusqlite, bundled) |
-| Frontend             | Vue 3, TypeScript          |
-| UI Components        | naive-ui                   |
-| Styling              | Tailwind CSS 4             |
-| State Management     | Pinia                      |
-| Linting / Formatting | Biome                      |
-| Package Manager      | pnpm                       |
-
----
-
-## Prerequisites
-
-- [Rust](https://www.rust-lang.org/tools/install) (latest stable)
-- [Node.js](https://nodejs.org/) ≥ 18
-- [pnpm](https://pnpm.io/installation) ≥ 8
-- Platform-specific [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/):
-  - **macOS** — Xcode Command Line Tools
-  - **Windows** — Visual Studio Build Tools or C++ Build Tools
-
----
-
-## Quick Start
+The current source uses nsh 0.8.1 with a TSX UI and Rust native module. The installation links and screenshots are for the existing Tauri release. Development requires [nsh 0.8.1](https://github.com/longbridge/nsh/releases/tag/v0.8.1) and Rust 1.97 or newer.
 
 ```bash
-# Clone and enter the project
-git clone <repo-url> && cd mcpdock
-
-# Install dependencies
-pnpm install
-
-# Run in development mode (with hot-reload)
-pnpm tauri dev
-
-# Build for production
-pnpm tauri build
-
-# Format / lint
-pnpm format
-pnpm lint
+nsh run
+nsh check
+cargo check --locked --manifest-path ext/core/Cargo.toml
 ```
 
 ## Installation
@@ -193,77 +157,9 @@ brew install --cask hsingjui/tap/mcpdock
 
 ## Architecture
 
-```
-mcpdock
-├── src/                        # Vue 3 frontend
-│   ├── components/             # Page & layout components
-│   │   ├── AppSidebar.vue      # Navigation sidebar
-│   │   ├── PageHeader.vue      # Page header with title & description
-│   │   ├── GatewayStatus.vue   # Gateway status indicator
-│   │   ├── McpManagement.vue   # Main MCP server list & management
-│   │   ├── GroupManagement.vue # MCP group management
-│   │   ├── SettingsPage.vue    # Application settings
-│   │   ├── mcp/                # MCP-related sub-components
-│   │   │   ├── McpServerList.vue    # Server list with status dots
-│   │   │   ├── McpServerForm.vue    # Add/edit server form
-│   │   │   ├── McpImportView.vue    # JSON import/export
-│   │   │   └── McpToolRunner.vue    # Direct tool invocation UI
-│   │   └── group/              # Group-related sub-components
-│   ├── stores/                 # Pinia stores
-│   │   ├── mcp.ts              # MCP server state & IPC calls
-│   │   ├── group.ts            # Group state & IPC calls
-│   │   └── settings.ts         # Settings state & IPC calls
-│   ├── types/                  # TypeScript type definitions
-│   ├── i18n/                   # i18n setup
-│   └── locales/                # Language packs (zh-CN, en)
-├── src-tauri/                  # Rust backend
-│   ├── src/
-│   │   ├── main.rs             # Entry point
-│   │   ├── lib.rs              # Tauri builder: setup, tray, single-instance, gateway & MCP initialization
-│   │   ├── state.rs            # Global application state (DB, runtimes, clients, settings, gateway)
-│   │   ├── commands/           # Tauri IPC command handlers
-│   │   │   ├── mcp.rs          # Server CRUD, connect/disconnect, tool call
-│   │   │   ├── group.rs        # Group CRUD + gateway restart
-│   │   │   ├── settings.rs     # Settings read/write + gateway restart
-│   │   │   ├── gateway.rs      # Gateway status query & restart
-│   │   │   └── capability.rs   # Capability listing
-│   │   ├── mcp/                # MCP client management
-│   │   │   ├── runtime.rs      # Runtime state & client holder types
-│   │   │   └── manager/        # Connection lifecycle, discovery, transport
-│   │   │       ├── mod.rs      # connect, disconnect, refresh, call_tool
-│   │   │       ├── transport.rs # STDIO and Streamable HTTP client creation
-│   │   │       ├── discovery.rs # Tool/prompt/resource discovery
-│   │   │       └── runtime_state.rs # Runtime state helpers & event emission
-│   │   ├── gateway/            # Streamable HTTP gateway
-│   │   │   ├── server.rs       # Axum server: routes per group, auth middleware, CORS
-│   │   │   └── handler/        # GroupHandler: tools, prompts, resources dispatch
-│   │   └── db/                 # SQLite database layer
-│   │       ├── mod.rs          # Schema initialization
-│   │       ├── mcp_server.rs   # MCP server CRUD
-│   │       ├── mcp_group.rs    # MCP group CRUD
-│   │       ├── mcp_capability.rs # Discovered capabilities storage
-│   │       └── app_settings.rs # Settings key-value store
-│   ├── icons/                  # App icons (macOS, Windows, tray)
-│   └── tauri.conf.json         # Tauri configuration
-├── biome.json                  # Biome linter & formatter config
-└── package.json                # Node.js project manifest
-```
-
-## Data Flow
-
-```
-┌──────────────────────────────────────────────────────────┐
-│                    Frontend (Vue 3)                       │
-│  McpManagement ──→ Pinia stores ──→ Tauri IPC invoke()   │
-└──────────────────────────┬───────────────────────────────┘
-                           │ ipc
-┌──────────────────────────▼───────────────────────────────┐
-│                Backend (Rust / Tauri)                     │
-│  commands/*.rs ──→ mcp/manager ──→ rmcp client          │
-│                 ──→ gateway/server (axum)                 │
-│                 ──→ db/* (rusqlite)                       │
-└──────────────────────────────────────────────────────────┘
-```
+- `App.tsx` is the nsh entry point; `src/` contains the TSX UI and state.
+- `nsh.json` loads `ext/core` as a local dependency. Its `core` module exposes `McpDock` for server and group management, settings, backups and runtime snapshots.
+- The native crate owns SQLite, upstream MCP connections and the local Axum gateway. It uses a new data directory and does not open or migrate the old application database.
 
 ### Gateway Request Flow
 
